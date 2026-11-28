@@ -725,10 +725,8 @@ export class QuicConnectionImpl implements QuicConnection {
     private applyHeaderUnprotected(header: PacketHeader): void {
         if (header.form === 1) {
             // Long header: could carry a version negotiation. We ignore for now.
-            return;
         }
         // Short header: the DCID on the wire is the route to the peer.
-        void header.dcid;
     }
 
     /**
@@ -854,10 +852,8 @@ export class QuicConnectionImpl implements QuicConnection {
     private applyHeader(header: DecryptedHeader): void {
         if (header.form === 1) {
             // Long header: could carry a version negotiation. We ignore for now.
-            return;
         }
         // Short header: the DCID on the wire is the route to the peer.
-        void header.dcid;
     }
 
     /**
