@@ -36,9 +36,6 @@ import { concat, assertNever } from "../utils.js";
  */
 export type QuicAead = "AES-128-GCM" | "AES-256-GCM" | "CHACHA20-POLY1305";
 
-/** AEAD authentication tag length for every cipher QUIC v1 uses (bytes). */
-const AEAD_TAG_LENGTH = 16;
-
 /** Header-protection sample length (bytes) per RFC 9001 §5.4.1. */
 const HP_SAMPLE_LENGTH = 16;
 
@@ -411,8 +408,6 @@ export function unprotectPayload(
 
     return { payload, packetNumber };
 }
-
-void AEAD_TAG_LENGTH;
 
 /** Encode a non-negative BigInt as a big-endian byte array of the given length. */
 function encodeBigInt(value: bigint, length: number): Uint8Array {

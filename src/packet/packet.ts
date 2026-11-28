@@ -25,7 +25,6 @@ import {
     type ConnectionId,
     type LongPacketTypeValue,
 } from "../types.js";
-import { decodeVarint, encodeVarint } from "../frame/varint.js";
 import { concatAll } from "../utils.js";
 
 export {
@@ -224,6 +223,3 @@ export function readPacketNumber(buf: Uint8Array, offset: number, length: number
     }
     return value;
 }
-
-void decodeVarint;
-void encodeVarint;
