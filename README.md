@@ -27,9 +27,9 @@ composes exclusively over an injected `DatagramTransport` and
 - UDP, DNS, or sockets
 - Browser fingerprints
 
-Higher layers compose exclusively through the `QuicConnection` interface. A
-future `@browsercore/http3` opens bidirectional + unidirectional QUIC streams
-and never touches QUIC internals. The production UDP transport **never** calls
+Higher layers compose exclusively through the `QuicConnection` interface:
+`@browsercore/http3` opens bidirectional + unidirectional QUIC streams and
+never touches QUIC internals. The production UDP transport **never** calls
 `node:dgram` directly. It implements `DatagramTransport`, so the backend is
 replaceable (a test double, a `node:dgram` adapter, a mock).
 
@@ -147,11 +147,11 @@ composition root:
 | `events` | `platform.events` |
 | `clock` | `platform.time` (a `Clock` itself; `Time` ≡ `Clock` since contracts 0.2.6) |
 
-Individual fields always take precedence, so existing callers that pass
-`crypto`/`events`/`clock` directly keep working unchanged. This is the migration path
-toward DI through Platform: callers move from passing individual service fields
-to threading a single Platform (assembled by `browsersmith`) through every
-protocol package. See `@browsercore/contracts` for the `Platform` interface.
+Individual fields always take precedence, so callers that pass
+`crypto`/`events`/`clock` directly keep working unchanged, while callers
+assembled by a Platform composition root (e.g. `browsersmith`) can thread the
+single Platform through instead. See `@browsercore/contracts` for the
+`Platform` interface.
 
 ## TLS handshake engine injection
 
