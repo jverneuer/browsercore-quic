@@ -171,10 +171,11 @@ function fakeCertificate(commonName: string): Certificate {
         notAfter: 0,
         keyUsageDigitalSignature: false,
         keyUsageKeyEncipherment: false,
-        signatureScheme: "ecdsa_secp256r1_sha256",
+        signatureAlgorithm: { kind: "supported", scheme: "ecdsa_secp256r1_sha256" },
         signatureValue: new Uint8Array(0),
         issuer: "CN=Test CA",
         isCa: false,
+        selfSigned: false,
     };
 }
 
