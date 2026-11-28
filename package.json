@@ -1,6 +1,6 @@
 {
     "name": "@browsercore/quic",
-    "version": "0.2.9",
+    "version": "0.2.10",
     "description": "QUIC transport (RFC 9000) — packet headers, frames, packet protection, streams, and connection lifecycle over a datagram (UDP) transport. No knowledge of HTTP/3 or TLS handshake semantics.",
     "repository": {
         "type": "git",
@@ -45,7 +45,7 @@
         "@browsercore/contracts": "^0.2.8",
         "@browsercore/crypto": "0.2.6",
         "@browsercore/tls": "^0.4.19",
-        "@browsercore/transport": "0.2.9"
+        "@browsercore/transport": "0.2.12"
     },
     "engines": {
         "node": ">=26.0.0"
