@@ -36,14 +36,14 @@ replaceable (a test double, a `node:dgram` adapter, a mock).
 ## Public API
 
 ```ts
-import { connectQuic, ConnectionClosedError } from "@browsercore/quic";
+import { connectQuic, makeConnectionId, ConnectionClosedError } from "@browsercore/quic";
 
 const conn = await connectQuic({
     transport, // an injected DatagramTransport (UDP)
     peer: { address: "93.184.216.34", port: 443, family: 4 },
     serverName: "example.com",
-    initialDcid: new Uint8Array([1, 2, 3, 4]),
-    initialScid: new Uint8Array([5, 6, 7, 8]),
+    initialDcid: makeConnectionId(new Uint8Array([1, 2, 3, 4])),
+    initialScid: makeConnectionId(new Uint8Array([5, 6, 7, 8])),
     // `crypto` and `events` are required (or supplied via `platform`):
     // crypto drives the QUIC key schedule, events backs the QUIC→TLS
     // transport adapter. `connectQuic` resolves the handshake before it
@@ -160,7 +160,7 @@ other directly; all inter-package communication flows through Platform
 interfaces in `@browsercore/contracts`"), quic drives the TLS 1.3 handshake
 (RFC 9001 §4) through the contracts `TlsHandshakeEngine` interface,
 `runHandshake` / `generateKeyShares` / `cipherSuiteToAead`, never through a
-direct dependency on `@browsercore/tls`. Every type crossing the seam
+static import of `@browsercore/tls`. Every type crossing the seam
 (`TlsHandshakeContext`, `ClientHelloConfig`, `ServerHello`, `TrafficSecrets`,
 `CipherSuite`, …) comes from `@browsercore/contracts` as well.
 
