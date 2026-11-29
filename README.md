@@ -9,11 +9,14 @@ and connection lifecycle over a datagram (UDP) transport.
 
 ## Responsibility
 
-Packet header parse/serialization (long + short headers), the full QUIC frame
-set (RFC 9000 §12), variable-length integer encoding (RFC 9000 §16), per-stream
-state machines, receive reassembly, and flow control (connection + stream
-level). The package knows nothing about HTTP/3, TLS, or sockets. It composes
-exclusively over an injected `DatagramTransport` and `@browsercore/crypto`.
+QUIC version 1 (RFC 9000, version `0x00000001`) only: packet header
+parse/serialization (long + short headers), the full QUIC frame set (RFC 9000
+§12), variable-length integer encoding (RFC 9000 §16), per-stream state
+machines, receive reassembly, and flow control (connection + stream level).
+Version Negotiation is not implemented — an inbound Version Negotiation packet
+is ignored. The package knows nothing about HTTP/3, TLS, or sockets. It
+composes exclusively over an injected `DatagramTransport` and
+`@browsercore/crypto`.
 
 ## What it does NOT know about
 
@@ -24,30 +27,36 @@ exclusively over an injected `DatagramTransport` and `@browsercore/crypto`.
 - UDP, DNS, or sockets
 - Browser fingerprints
 
-Higher layers compose exclusively through the `QuicConnection` interface. A
-future `@browsercore/http3` opens bidirectional + unidirectional QUIC streams
-and never touches QUIC internals. The production UDP transport **never** calls
+Higher layers compose exclusively through the `QuicConnection` interface:
+`@browsercore/http3` opens bidirectional + unidirectional QUIC streams and
+never touches QUIC internals. The production UDP transport **never** calls
 `node:dgram` directly. It implements `DatagramTransport`, so the backend is
 replaceable (a test double, a `node:dgram` adapter, a mock).
 
 ## Public API
 
 ```ts
-import { connectQuic, ConnectionClosedError } from "@browsercore/quic";
+import { connectQuic, makeConnectionId, ConnectionClosedError } from "@browsercore/quic";
 
 const conn = await connectQuic({
     transport, // an injected DatagramTransport (UDP)
-    peer: { address: "93.184.216.34", port: 443, family: 6 },
+    peer: { address: "93.184.216.34", port: 443, family: 4 },
     serverName: "example.com",
-    initialDcid: new Uint8Array([1, 2, 3, 4]),
-    initialScid: new Uint8Array([5, 6, 7, 8]),
+    initialDcid: makeConnectionId(new Uint8Array([1, 2, 3, 4])),
+    initialScid: makeConnectionId(new Uint8Array([5, 6, 7, 8])),
+    // `crypto` and `events` are required (or supplied via `platform`):
+    // crypto drives the QUIC key schedule, events backs the QUIC→TLS
+    // transport adapter. `connectQuic` resolves the handshake before it
+    // returns, so `conn` is already protected here.
+    crypto,
+    events,
 });
 
 // Open a bidirectional stream (request/response in HTTP/3).
 const stream = await conn.openBidirectionalStream();
 await stream.write(new TextEncoder().encode("hello"));
-await stream.close();
 const chunk = await stream.read();
+await stream.close();
 
 // Accept a peer-opened unidirectional stream (control / QPACK / push).
 const control = await conn.acceptUnidirectionalStream();
@@ -72,7 +81,8 @@ await conn.close(0x00n, "graceful shutdown");
 | `LongPacketType` | const | Long-header packet types (Initial/Handshake/0-RTT/Retry) |
 | `TransportParameter` | const | Transport-parameter identifiers |
 | `QuicTransportParameters` | interface | Locally-advertised transport parameters |
-| `QuicError` | class | Base class for all QUIC errors |
+| `QuicError` | class | Typed error with `kind` + `cause` — thrown when required services are missing (`crypto`/`events` not supplied directly or via `platform`); every error class below carries its own `kind` discriminator |
+| `ConnectionClosingError` | class | The connection is closing or closed — new streams/operations are rejected |
 | `ConnectionClosedError` | class | Peer closed the connection |
 | `ResetStreamError` | class | Peer reset a stream |
 | `StopSendingError` | class | Peer asked us to stop sending |
@@ -81,11 +91,21 @@ await conn.close(0x00n, "graceful shutdown");
 | `FrameParseError` | class | Malformed frame |
 | `TransportParameterError` | class | Peer violated transport parameters |
 | `HandshakeTimeoutError` | class | Handshake did not complete in time |
+| `TlsHandshakeError` | class | QUIC/TLS handshake failed — wraps the underlying engine error |
+| `PacketProtectionError` | class | Packet protection/decryption failure |
 | `createStreamManager` | function | Create the stream state machine + flow control |
-| `serializeFrame` / `readFrames` | functions | Frame serialization + incremental parsing |
-| `encodeVarint` / `decodeVarint` | functions | QUIC varint encoding |
-| `parsePacketHeader` / `serializeShortHeader` / `serializeLongHeader` | functions | Packet header parse/serialize |
-| `decodePacketNumber` / `encodePacketNumber` | functions | Truncated packet-number coding |
+| `StreamManager` / `StreamState` | interface / type | The stream manager and the per-stream states `open` / `half_closed_local` / `half_closed_remote` / `closed` |
+| `serializeFrame` / `decodeFrame` / `readFrames` | functions | Frame serialization + decoding + incremental parsing |
+| `encodeVarint` / `decodeVarint` / `encodeVarintInto` / `getVarintEncodedLength` / `prefixMask` / `VARINT_MAX` | functions / const | QUIC varint encoding (RFC 9000 §16) |
+| `parsePacketHeader` / `serializeShortHeader` / `serializeLongHeader` | functions | Packet header parse/serialize (`PacketHeader` / `LongHeader` / `ShortHeader`) |
+| `decodePacketNumber` / `encodePacketNumber` | functions | Truncated packet-number coding (RFC 9000 §17.1) |
+| `protectPayload` / `unprotectPayload` / `encryptPayload` / `decryptPayload` / `constructNonce` / `applyHeaderProtection` / `removeHeaderProtection` / `computeHeaderProtectionMask` | functions | Packet protection (RFC 9001 §5); `QuicAead` names the AEAD subset |
+| `deriveQuicSecrets` / `deriveInitialSecrets` / `quicHkdfExpandLabel` / `INITIAL_SALT_V1` / `QUIC_IV_LENGTH` | functions / const | QUIC key derivation (RFC 9001 §5), Initial and 1-RTT secrets |
+| `runQuicHandshake` / `adaptQuicStreamToTransport` / `QuicTransportAdapter` | function / class | The RFC 9001 §4/§8 handshake driver over a QUIC crypto stream, and the QUIC-stream→`Transport` adapter it feeds |
+| `encodeTransportParameters` / `decodeTransportParameters` / `toWireParameters` / `fromWireParameters` | functions | Transport-parameter codec (RFC 9000 §18); `TransportParameters` is the wire-side map |
+| `makeStreamId` / `firstStreamId` / `nextStreamId` / `streamIdIsBidirectional` / `streamIdIsClientInitiated` / `makeConnectionId` | functions | Stream/connection-id arithmetic |
+| `MIN_MAX_UDP_PAYLOAD_SIZE` / `EMPTY_CONNECTION_ID` / `STREAM_OFF_BIT` / `STREAM_LEN_BIT` / `STREAM_FIN_BIT` / `HEADER_FORM_LONG` / `HEADER_FORM_SHORT` | const | Wire constants (`MIN_MAX_UDP_PAYLOAD_SIZE` = 1200) |
+| `systemClock` | const | Default `Clock` over the platform globals |
 | `TlsHandshakeEngine` | interface | Contracts seam for the injected TLS engine (`@browsercore/contracts`) |
 | `ClientHelloConfig` | interface | Canonical ClientHello offer shape (`@browsercore/contracts`) |
 | `Clock` | interface | Canonical time source (`@browsercore/contracts`) |
@@ -127,11 +147,11 @@ composition root:
 | `events` | `platform.events` |
 | `clock` | `platform.time` (a `Clock` itself; `Time` ≡ `Clock` since contracts 0.2.6) |
 
-Individual fields always take precedence, so existing callers that pass
-`crypto`/`events`/`clock` directly keep working unchanged. This is the migration path
-toward DI through Platform: callers move from passing individual service fields
-to threading a single Platform (assembled by `browsersmith`) through every
-protocol package. See `@browsercore/contracts` for the `Platform` interface.
+Individual fields always take precedence, so callers that pass
+`crypto`/`events`/`clock` directly keep working unchanged, while callers
+assembled by a Platform composition root (e.g. `browsersmith`) can thread the
+single Platform through instead. See `@browsercore/contracts` for the
+`Platform` interface.
 
 ## TLS handshake engine injection
 
@@ -140,7 +160,7 @@ other directly; all inter-package communication flows through Platform
 interfaces in `@browsercore/contracts`"), quic drives the TLS 1.3 handshake
 (RFC 9001 §4) through the contracts `TlsHandshakeEngine` interface,
 `runHandshake` / `generateKeyShares` / `cipherSuiteToAead`, never through a
-direct dependency on `@browsercore/tls`. Every type crossing the seam
+static import of `@browsercore/tls`. Every type crossing the seam
 (`TlsHandshakeContext`, `ClientHelloConfig`, `ServerHello`, `TrafficSecrets`,
 `CipherSuite`, …) comes from `@browsercore/contracts` as well.
 
