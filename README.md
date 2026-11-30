@@ -13,25 +13,35 @@ QUIC version 1 (RFC 9000, version `0x00000001`) only: packet header
 parse/serialization (long + short headers), the full QUIC frame set (RFC 9000
 §12), variable-length integer encoding (RFC 9000 §16), per-stream state
 machines, receive reassembly, and flow control (connection + stream level).
-Version Negotiation is not implemented — an inbound Version Negotiation packet
+Version Negotiation is not implemented. An inbound Version Negotiation packet
 is ignored. The package knows nothing about HTTP/3, TLS, or sockets. It
-composes exclusively over an injected `DatagramTransport` and
-`@browsercore/crypto`.
+depends on four injected services: the `DatagramTransport`, the
+`CryptoProvider`, the `EventProvider`, and the `TlsHandshakeEngine`.
 
 ## What it does NOT know about
 
 - HTTP/3, QPACK, or any application protocol
 - TLS 1.3 handshake internals: the handshake runs through an injected
-  `TlsHandshakeEngine` (see below); quic never imports a protocol package
-  directly (key derivation lives in `@browsercore/crypto`)
+  `TlsHandshakeEngine` (see below); quic has no static protocol-package
+  import, and its only `@browsercore/tls` touchpoint is the deprecated
+  dynamic fallback described below (key derivation lives in
+  `@browsercore/crypto`)
 - UDP, DNS, or sockets
 - Browser fingerprints
 
 Higher layers compose exclusively through the `QuicConnection` interface:
 `@browsercore/http3` opens bidirectional + unidirectional QUIC streams and
-never touches QUIC internals. The production UDP transport **never** calls
+never touches QUIC internals. The production UDP transport never calls
 `node:dgram` directly. It implements `DatagramTransport`, so the backend is
 replaceable (a test double, a `node:dgram` adapter, a mock).
+
+## Install
+
+```sh
+npm install @browsercore/quic
+```
+
+Requires Node 26 or newer.
 
 ## Public API
 
@@ -81,8 +91,8 @@ await conn.close(0x00n, "graceful shutdown");
 | `LongPacketType` | const | Long-header packet types (Initial/Handshake/0-RTT/Retry) |
 | `TransportParameter` | const | Transport-parameter identifiers |
 | `QuicTransportParameters` | interface | Locally-advertised transport parameters |
-| `QuicError` | class | Typed error with `kind` + `cause` — thrown when required services are missing (`crypto`/`events` not supplied directly or via `platform`); every error class below carries its own `kind` discriminator |
-| `ConnectionClosingError` | class | The connection is closing or closed — new streams/operations are rejected |
+| `QuicError` | class | Typed error with `kind` + `cause`. Thrown when required services are missing (`crypto`/`events` not supplied directly or via `platform`); every error class below carries its own `kind` discriminator |
+| `ConnectionClosingError` | class | The connection is closing or closed; new streams and operations are rejected |
 | `ConnectionClosedError` | class | Peer closed the connection |
 | `ResetStreamError` | class | Peer reset a stream |
 | `StopSendingError` | class | Peer asked us to stop sending |
@@ -91,7 +101,7 @@ await conn.close(0x00n, "graceful shutdown");
 | `FrameParseError` | class | Malformed frame |
 | `TransportParameterError` | class | Peer violated transport parameters |
 | `HandshakeTimeoutError` | class | Handshake did not complete in time |
-| `TlsHandshakeError` | class | QUIC/TLS handshake failed — wraps the underlying engine error |
+| `TlsHandshakeError` | class | QUIC/TLS handshake failed; wraps the underlying engine error |
 | `PacketProtectionError` | class | Packet protection/decryption failure |
 | `createStreamManager` | function | Create the stream state machine + flow control |
 | `StreamManager` / `StreamState` | interface / type | The stream manager and the per-stream states `open` / `half_closed_local` / `half_closed_remote` / `closed` |
@@ -196,10 +206,11 @@ the QUIC path is tracked separately.
 
 **Canonical Clock.** `QuicOptions.clock` and `platform.time` are the canonical
 `Clock` from `@browsercore/contracts` (`now` / `monotonic` / `sleep` /
-`setTimeout` / `clearTimeout`). Time for the handshake is read from the
-resolved clock (`Math.floor(clock.now() / 1000)`), never from `Date.now()`
-directly, so the engine's time input stays deterministic under an injected
-fake clock.
+`setTimeout` / `clearTimeout`). Through `connectQuic`, the handshake reads
+time from the resolved clock (`Math.floor(clock.now() / 1000)`), so the
+engine's time input stays deterministic under an injected fake clock;
+`runQuicHandshake` defaults its `clockNow` argument to the wall clock when a
+caller omits it.
 
 **Testing with a fake engine.** The sanctioned swap pattern (the same
 structural-implementation approach as http3's `fake-quic` compatibility test)
@@ -218,7 +229,7 @@ handshake with the engine injected and asserts the deprecated dynamic
 
 ## Contributing
 
-Contributions are welcome: bug reports, reproductions, docs and code alike. Start with [CONTRIBUTING.md](CONTRIBUTING.md); the full guide lives in the [browsersmith repo](https://github.com/jverneuer/browsersmith/blob/main/CONTRIBUTING.md). First timer? Check the [`good first issue`](https://github.com/jverneuer/browsercore-quic/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label. Security issues: [SECURITY.md](SECURITY.md), never a public issue.
+Contributions are welcome: bug reports, reproductions, docs and code alike. Start with [CONTRIBUTING.md](CONTRIBUTING.md); the full guide lives in the [browsersmith repo](https://github.com/jverneuer/browsersmith/blob/main/CONTRIBUTING.md). For a first contribution, look at the [`good first issue`](https://github.com/jverneuer/browsercore-quic/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label. Security issues: [SECURITY.md](SECURITY.md), never a public issue.
 
 ## License
 
