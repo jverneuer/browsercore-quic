@@ -186,12 +186,20 @@ loader is the package's only remaining touchpoint on `@browsercore/tls` and
 exists purely so 0.2.x callers keep working; composition roots should inject
 explicitly. Engine internals are never reached.
 
+**Certificate verification.** The QUIC handshake performs no certificate
+verification: `runQuicHandshake` hands the engine the explicit unverified policy
+(`certificateVerification: "none"`) when no trust anchors are supplied, and
+trust anchors are not supported on this path. tls 0.5.0 made Chrome-style
+verification the default and requires anchors for it, so an empty anchor list
+otherwise fails with `TlsOptionsError` before any I/O. Anchored verification for
+the QUIC path is tracked separately.
+
 **Canonical Clock.** `QuicOptions.clock` and `platform.time` are the canonical
 `Clock` from `@browsercore/contracts` (`now` / `monotonic` / `sleep` /
-`setTimeout` / `clearTimeout`). The handshake's certificate-validity time is
-read from the resolved clock (`Math.floor(clock.now() / 1000)`), never from
-`Date.now()` directly, so cert-time behavior is deterministic under an
-injected fake clock.
+`setTimeout` / `clearTimeout`). Time for the handshake is read from the
+resolved clock (`Math.floor(clock.now() / 1000)`), never from `Date.now()`
+directly, so the engine's time input stays deterministic under an injected
+fake clock.
 
 **Testing with a fake engine.** The sanctioned swap pattern (the same
 structural-implementation approach as http3's `fake-quic` compatibility test)

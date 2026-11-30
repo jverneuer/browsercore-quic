@@ -115,9 +115,60 @@ export interface QuicHandshakeResult {
     readonly cipherSuite: CipherSuite;
     /** ALPN protocol the server selected, if any. */
     readonly alpnProtocol?: string;
-    /** Peer leaf certificate, once validated. */
+    /** Peer leaf certificate — undefined on the unverified QUIC path. */
     readonly peerCertificate: unknown;
 }
+
+/**
+ * Structural mirror of the `"none"` certificate policy `@browsercore/tls`
+ * 0.5.0 resolves for `certificateVerification: "none"` (its
+ * `ResolvedCertificatePolicy` with every field at its default).
+ *
+ * Declared here rather than imported: the contracts `TlsHandshakeContext`
+ * carries no certificate-policy field, and quic must not import the tls
+ * package.
+ */
+interface UnverifiedCertificatePolicy {
+    readonly mode: "none";
+    readonly trustAnchors: readonly Uint8Array[];
+    readonly verifyHostname: boolean;
+    readonly allowCommonNameFallback: boolean;
+    readonly validityToleranceSeconds: number;
+    readonly allowUntrustedRoot: boolean;
+    readonly allowSelfSigned: boolean;
+    readonly allowSha1Signatures: boolean;
+    readonly minimumRsaKeyBits: number;
+    readonly enforceNameConstraints: boolean;
+    readonly enforceServerAuthEku: boolean;
+    readonly enforceCriticalExtensions: boolean;
+    readonly requireSct: boolean;
+    readonly maxIntermediates: number;
+}
+
+/**
+ * tls 0.5.0 made Chrome-style verification the default and resolves an ABSENT
+ * context policy from the anchor list — empty anchors throw `TlsOptionsError`
+ * before any I/O. QUIC supplies no trust anchors and performs no certificate
+ * verification on this path, so it installs this explicit resolved-`"none"`
+ * snapshot instead of letting the engine resolve its own anchor-requiring
+ * default.
+ */
+const UNVERIFIED_CERTIFICATE_POLICY: UnverifiedCertificatePolicy = {
+    mode: "none",
+    trustAnchors: [],
+    verifyHostname: true,
+    allowCommonNameFallback: false,
+    validityToleranceSeconds: 0,
+    allowUntrustedRoot: false,
+    allowSelfSigned: false,
+    allowSha1Signatures: false,
+    minimumRsaKeyBits: 1024,
+    enforceNameConstraints: true,
+    enforceServerAuthEku: true,
+    enforceCriticalExtensions: true,
+    requireSct: false,
+    maxIntermediates: 8,
+};
 
 /**
  * A minimal `TlsHandshakeContext` implementation (the consumer-side SPI from
@@ -155,6 +206,12 @@ export class QuicHandshakeContext implements TlsHandshakeContext {
     public hsTrafficReady = false;
     public alpnProtocol?: string;
     public peerCertificate?: Certificate;
+    /**
+     * Resolved certificate-verification policy for the engine. The explicit
+     * unverified policy when the caller supplied no trust anchors; undefined
+     * leaves the engine to resolve its default over the anchors it was given.
+     */
+    public certificatePolicy: UnverifiedCertificatePolicy | undefined = undefined;
     /** Current handshake phase for timeout attribution (updated by the driver). */
     public currentPhase: HandshakePhase = "init";
     /** Optional debug trace callback — unused by QUIC, satisfies the interface. */
@@ -249,10 +306,12 @@ export function cipherSuiteKeyLength(cipherSuite: CipherSuite): number {
  *
  * @param transport      A TLS Transport (e.g. a {@link QuicTransportAdapter} wrapping QUIC stream 0).
  * @param profile        ClientHello configuration (cipher suites, key-share groups, etc.).
- * @param serverName     SNI hostname (for SNI + certificate validation).
+ * @param serverName     SNI hostname.
  * @param initialDcid    The client's initial DCID — used to derive the initial QUIC secrets.
- * @param trustAnchors   Trust anchors (PEM/DER) for certificate validation. Defaults to system roots.
- * @param clockNow       Current epoch seconds (injected for deterministic cert validation).
+ * @param trustAnchors   Trust anchors for the engine's verification policy. An
+ *                       empty list (the QUIC default) installs the explicit
+ *                       unverified policy — see {@link UNVERIFIED_CERTIFICATE_POLICY}.
+ * @param clockNow       Current epoch seconds (injected so the engine stays deterministic).
  * @param cryptoProvider Cryptographic provider for the QUIC key schedule
  *                       (RFC 9001). Injected via QuicOptions.crypto or
  *                       QuicOptions.platform.crypto.provider — required.
@@ -290,6 +349,10 @@ export async function runQuicHandshake(
 
     // --- TLS handshake --------------------------------------------------------
     const ctx = new QuicHandshakeContext(transport, cryptoProvider);
+    // No anchors means nothing to verify against: install the explicit
+    // unverified policy so the engine's default resolution (Chrome-style,
+    // anchors required) never runs and cannot throw before any I/O.
+    ctx.certificatePolicy = trustAnchors.length === 0 ? UNVERIFIED_CERTIFICATE_POLICY : undefined;
     await tlsEngine.runHandshake(
         ctx,
         profile,
