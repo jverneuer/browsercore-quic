@@ -14,16 +14,18 @@ parse/serialization (long + short headers), the full QUIC frame set (RFC 9000
 §12), variable-length integer encoding (RFC 9000 §16), per-stream state
 machines, receive reassembly, and flow control (connection + stream level).
 Version Negotiation is not implemented. An inbound Version Negotiation packet
-is ignored. The package knows nothing about HTTP/3, TLS, or sockets. Its
-service seams are the injected `DatagramTransport`, the `CryptoProvider` from
-`@browsercore/crypto`, the `EventProvider`, and the `TlsHandshakeEngine`.
+is ignored. The package knows nothing about HTTP/3, TLS, or sockets. It
+depends on four injected services: the `DatagramTransport`, the
+`CryptoProvider`, the `EventProvider`, and the `TlsHandshakeEngine`.
 
 ## What it does NOT know about
 
 - HTTP/3, QPACK, or any application protocol
 - TLS 1.3 handshake internals: the handshake runs through an injected
-  `TlsHandshakeEngine` (see below); quic never imports a protocol package
-  directly (key derivation lives in `@browsercore/crypto`)
+  `TlsHandshakeEngine` (see below); quic has no static protocol-package
+  import, and its only `@browsercore/tls` touchpoint is the deprecated
+  dynamic fallback described below (key derivation lives in
+  `@browsercore/crypto`)
 - UDP, DNS, or sockets
 - Browser fingerprints
 
@@ -204,10 +206,11 @@ the QUIC path is tracked separately.
 
 **Canonical Clock.** `QuicOptions.clock` and `platform.time` are the canonical
 `Clock` from `@browsercore/contracts` (`now` / `monotonic` / `sleep` /
-`setTimeout` / `clearTimeout`). Time for the handshake is read from the
-resolved clock (`Math.floor(clock.now() / 1000)`), never from `Date.now()`
-directly, so the engine's time input stays deterministic under an injected
-fake clock.
+`setTimeout` / `clearTimeout`). Through `connectQuic`, the handshake reads
+time from the resolved clock (`Math.floor(clock.now() / 1000)`), so the
+engine's time input stays deterministic under an injected fake clock;
+`runQuicHandshake` defaults its `clockNow` argument to the wall clock when a
+caller omits it.
 
 **Testing with a fake engine.** The sanctioned swap pattern (the same
 structural-implementation approach as http3's `fake-quic` compatibility test)
