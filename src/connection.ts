@@ -140,9 +140,9 @@ export class QuicConnectionImpl implements QuicConnection {
     private readonly tlsProfile: ClientHelloConfig;
     /**
      * Canonical clock (from `@browsercore/contracts`, resolved like
-     * {@link QuicOptions.clock}). The handshake's certificate-time check reads
-     * this — never `Date.now()` directly — so cert validation stays
-     * deterministic under an injected fake clock.
+     * {@link QuicOptions.clock}). The handshake reads time from this — never
+     * `Date.now()` directly — so its time input stays deterministic under an
+     * injected fake clock.
      */
     private readonly clock: Clock;
     /**
@@ -574,9 +574,9 @@ export class QuicConnectionImpl implements QuicConnection {
         const stream = await this.openBidirectionalStream();
         const transport = adaptQuicStreamToTransport(stream, this.events);
 
-        // Run the TLS handshake, capturing QUIC protection secrets at each phase.
-        // Cert time comes from the resolved clock (never Date.now directly) so
-        // certificate validation is deterministic under an injected fake clock.
+        // Run the TLS handshake unverified (this path supplies no trust
+        // anchors), capturing QUIC protection secrets at each phase. Time comes
+        // from the resolved clock (never Date.now directly).
         const result = await runQuicHandshake(
             transport,
             this.tlsProfile,
