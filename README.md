@@ -22,10 +22,9 @@ depends on four injected services: the `DatagramTransport`, the
 
 - HTTP/3, QPACK, or any application protocol
 - TLS 1.3 handshake internals: the handshake runs through an injected
-  `TlsHandshakeEngine` (see below); quic has no static protocol-package
-  import, and its only `@browsercore/tls` touchpoint is the deprecated
-  dynamic fallback described below (key derivation lives in
-  `@browsercore/crypto`)
+  `TlsHandshakeEngine` (see below); quic has no static `@browsercore/tls`
+  import; its only `@browsercore/tls` touchpoint is the deprecated dynamic
+  fallback described below (key derivation lives in `@browsercore/crypto`)
 - UDP, DNS, or sockets
 - Browser fingerprints
 
